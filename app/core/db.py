@@ -1,8 +1,9 @@
-import os
 from contextlib import contextmanager
 from typing import Iterator
 
 from psycopg_pool import ConnectionPool
+
+from app.core.config import get_config
 
 _pool: ConnectionPool | None = None
 
@@ -10,7 +11,7 @@ _pool: ConnectionPool | None = None
 def get_pool() -> ConnectionPool:
     global _pool
     if _pool is None:
-        db_uri = os.getenv("DATABASE_URI")
+        db_uri = get_config().database_uri
         if not db_uri:
             raise ValueError("DATABASE_URI is not set")
         _pool = ConnectionPool(conninfo=db_uri)

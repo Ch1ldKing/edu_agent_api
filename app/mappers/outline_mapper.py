@@ -69,6 +69,20 @@ def _outline_from_row(row: Tuple[Any, ...]) -> Outline:
     )
 
 
+def _outline_snapshot_from_row(row: Tuple[Any, ...]) -> OutlineSnapshot:
+    content = row[4] or {"blocks": []}
+    blocks_data = content.get("blocks", []) if isinstance(content, dict) else []
+    return OutlineSnapshot(
+        id=str(row[0]),
+        outline_id=str(row[1]),
+        title=row[2],
+        updated_at=row[3].isoformat(),
+        content=[block_from_dict(b) for b in blocks_data],
+        version=row[5],
+        metadata=row[6] or {},
+    )
+
+
 def create_outline(
     user_id: str, title: str = "", metadata: Optional[Dict[str, Any]] = None
 ) -> Outline:
@@ -161,6 +175,43 @@ def list_outline_by_user(user_id: str) -> List[Outline]:
             )
             rows = cur.fetchall()
     return [_outline_from_row(row) for row in rows]
+
+
+def list_outline_snapshots(outline_id: str) -> List[OutlineSnapshot]:
+    _ensure_tables()
+    outline_uuid = _as_uuid(outline_id, "outline_id")
+    with get_conn() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT id, outline_id, title, updated_at, content, version, metadata
+                FROM outline_snapshots
+                WHERE outline_id = %s
+                ORDER BY version ASC
+                """,
+                (outline_uuid,),
+            )
+            rows = cur.fetchall()
+    return [_outline_snapshot_from_row(row) for row in rows]
+
+
+def get_outline_snapshot_by_version(outline_id: str, version: int) -> OutlineSnapshot:
+    _ensure_tables()
+    outline_uuid = _as_uuid(outline_id, "outline_id")
+    with get_conn() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT id, outline_id, title, updated_at, content, version, metadata
+                FROM outline_snapshots
+                WHERE outline_id = %s AND version = %s
+                """,
+                (outline_uuid, version),
+            )
+            row = cur.fetchone()
+    if not row:
+        raise ValueError(f"outline_id={outline_id} version={version} not found")
+    return _outline_snapshot_from_row(row)
 
 
 def save_outline_snapshot(outline: Outline) -> OutlineSnapshot:
